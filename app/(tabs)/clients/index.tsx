@@ -1,15 +1,26 @@
 import { useRouter } from 'expo-router';
 import { useState } from 'react';
-import { ScrollView, StyleSheet, Text, TextInput, TouchableOpacity, View } from 'react-native';
+import {
+  ActivityIndicator,
+  ScrollView,
+  StyleSheet,
+  Text,
+  TextInput,
+  TouchableOpacity,
+  View,
+} from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Avatar } from '@/components/avatar';
+import { BottomSheet } from '@/components/bottom-sheet';
 import { Icon } from '@/components/icon';
 import { ProgressBar } from '@/components/progress-bar';
 import { StatusBadge } from '@/components/status-badge';
-import { DATA, type ClientStatus } from '@/constants/data';
+import { statusMeta, type ClientStatus } from '@/constants/status';
 import { Colors, Radius, font } from '@/constants/theme';
+import { useClients } from '@/hooks/use-clients';
+import { useCreateClient } from '@/hooks/use-client-mutations';
 
-const FILTERS: Array<{ id: 'all' | ClientStatus; label: string }> = [
+const FILTERS: { id: 'all' | ClientStatus; label: string }[] = [
   { id: 'all', label: 'All' },
   { id: 'on', label: 'On track' },
   { id: 'attention', label: 'Needs help' },
@@ -26,9 +37,41 @@ export default function ClientsScreen() {
   const [q, setQ] = useState('');
   const [filter, setFilter] = useState<'all' | ClientStatus>('all');
 
-  const list = DATA.clients.filter((c) => {
+  const { data: clients, isLoading, error } = useClients();
+
+  // New-client form state.
+  const create = useCreateClient();
+  const [newOpen, setNewOpen] = useState(false);
+  const [name, setName] = useState('');
+  const [program, setProgram] = useState('');
+  const [status, setStatus] = useState<ClientStatus>('new');
+  const [formError, setFormError] = useState<string | null>(null);
+
+  const submitNew = () => {
+    setFormError(null);
+    if (!name.trim()) {
+      setFormError('Name is required.');
+      return;
+    }
+    create.mutate(
+      { name, programLabel: program, status },
+      {
+        onSuccess: () => {
+          setNewOpen(false);
+          setName('');
+          setProgram('');
+          setStatus('new');
+        },
+        onError: (e) => setFormError(e instanceof Error ? e.message : 'Could not create client.'),
+      },
+    );
+  };
+
+  const list = (clients ?? []).filter((c) => {
     if (filter !== 'all' && c.status !== filter) return false;
-    if (q && !c.name.toLowerCase().includes(q.toLowerCase()) && !c.program.toLowerCase().includes(q.toLowerCase())) return false;
+    const program = c.program_label ?? '';
+    if (q && !c.name.toLowerCase().includes(q.toLowerCase()) && !program.toLowerCase().includes(q.toLowerCase()))
+      return false;
     return true;
   });
 
@@ -42,10 +85,10 @@ export default function ClientsScreen() {
         {/* Header */}
         <View style={styles.header}>
           <View>
-            <Text style={styles.eyebrow}>{DATA.stats.activeClients} ACTIVE</Text>
+            <Text style={styles.eyebrow}>{clients?.length ?? 0} ACTIVE</Text>
             <Text style={styles.title}>Clients</Text>
           </View>
-          <TouchableOpacity style={styles.addBtn} activeOpacity={0.8}>
+          <TouchableOpacity style={styles.addBtn} activeOpacity={0.8} onPress={() => setNewOpen(true)}>
             <Icon name="plus" size={22} color={Colors.forest} strokeWidth={2.4} />
           </TouchableOpacity>
         </View>
@@ -90,17 +133,20 @@ export default function ClientsScreen() {
         </ScrollView>
 
         {/* Roster */}
+        {isLoading && <ActivityIndicator color={Colors.forest} style={{ marginTop: 24 }} />}
+        {error && <Text style={styles.empty}>Couldn&apos;t load clients.</Text>}
+
         {list.map((c) => (
           <TouchableOpacity
             key={c.id}
             activeOpacity={0.85}
-            onPress={() => router.push(`/clients/${c.id}`)}
+            onPress={() => router.push(`/clients/${c.slug}`)}
             style={styles.card}
           >
-            <Avatar init={c.init} size={44} radius={13} variant="tint" />
+            <Avatar init={c.initials} size={44} radius={13} variant="tint" />
             <View style={styles.cardMeta}>
               <Text style={styles.cardName} numberOfLines={1}>{c.name}</Text>
-              <Text style={styles.cardProgram}>{c.program.toUpperCase()}</Text>
+              <Text style={styles.cardProgram}>{(c.program_label ?? '').toUpperCase()}</Text>
               <View style={styles.adhRow}>
                 <View style={{ flex: 1 }}>
                   <ProgressBar pct={c.adherence} color={adhColor(c.adherence)} height={5} />
@@ -109,13 +155,73 @@ export default function ClientsScreen() {
               </View>
             </View>
             <View style={styles.cardRight}>
-              <StatusBadge status={c.status} />
-              <Text style={styles.cardNext}>{c.next}</Text>
+              <StatusBadge status={c.status as ClientStatus} />
+              <Text style={styles.cardNext}>{c.next_label}</Text>
             </View>
           </TouchableOpacity>
         ))}
-        {list.length === 0 && <Text style={styles.empty}>No clients match.</Text>}
+        {!isLoading && !error && list.length === 0 && <Text style={styles.empty}>No clients match.</Text>}
       </ScrollView>
+
+      <BottomSheet open={newOpen} onClose={() => setNewOpen(false)} title="New client">
+        <View style={styles.formField}>
+          <Text style={styles.formLabel}>NAME</Text>
+          <TextInput
+            value={name}
+            onChangeText={setName}
+            placeholder="Jamie Rivera"
+            placeholderTextColor={Colors.ink3}
+            style={styles.formInput}
+            autoFocus
+            autoCapitalize="words"
+          />
+        </View>
+
+        <View style={styles.formField}>
+          <Text style={styles.formLabel}>PROGRAM (OPTIONAL)</Text>
+          <TextInput
+            value={program}
+            onChangeText={setProgram}
+            placeholder="Hypertrophy Base"
+            placeholderTextColor={Colors.ink3}
+            style={styles.formInput}
+          />
+        </View>
+
+        <View style={styles.formField}>
+          <Text style={styles.formLabel}>STATUS</Text>
+          <View style={styles.formChipRow}>
+            {(Object.keys(statusMeta) as ClientStatus[]).map((s) => {
+              const on = status === s;
+              return (
+                <TouchableOpacity
+                  key={s}
+                  onPress={() => setStatus(s)}
+                  activeOpacity={0.8}
+                  style={[styles.chip, on && styles.chipOn]}
+                >
+                  <Text style={[styles.chipText, on && styles.chipTextOn]}>{statusMeta[s].label}</Text>
+                </TouchableOpacity>
+              );
+            })}
+          </View>
+        </View>
+
+        {formError && <Text style={styles.formErr}>{formError}</Text>}
+
+        <TouchableOpacity
+          style={[styles.createBtn, create.isPending && { opacity: 0.6 }]}
+          onPress={submitNew}
+          disabled={create.isPending}
+          activeOpacity={0.85}
+        >
+          {create.isPending ? (
+            <ActivityIndicator color="#fff" />
+          ) : (
+            <Text style={styles.createBtnText}>Create client</Text>
+          )}
+        </TouchableOpacity>
+      </BottomSheet>
     </View>
   );
 }
@@ -231,4 +337,35 @@ const styles = StyleSheet.create({
     fontFamily: font(700),
     color: Colors.ink3,
   },
+
+  // New-client form
+  formField: { marginBottom: 14 },
+  formLabel: {
+    fontFamily: font(800),
+    fontSize: 10.5,
+    letterSpacing: 1,
+    color: Colors.ink3,
+    marginBottom: 7,
+  },
+  formInput: {
+    fontFamily: font(600),
+    fontSize: 15.5,
+    color: Colors.ink,
+    backgroundColor: Colors.bg,
+    borderWidth: 1,
+    borderColor: Colors.line,
+    borderRadius: Radius.md,
+    paddingHorizontal: 14,
+    paddingVertical: 12,
+  },
+  formChipRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 7 },
+  formErr: { fontFamily: font(600), fontSize: 13, color: Colors.bad.text, marginBottom: 10 },
+  createBtn: {
+    backgroundColor: Colors.forest,
+    borderRadius: Radius.md,
+    paddingVertical: 14,
+    alignItems: 'center',
+    marginTop: 4,
+  },
+  createBtnText: { fontFamily: font(800), fontSize: 15, color: '#fff' },
 });
