@@ -55,7 +55,6 @@ export default function TabLayout() {
       {TABS.map((t) => (
         <Tabs.Screen key={t.id} name={t.id} />
       ))}
-      <Tabs.Screen name="explore" options={{ href: null }} />
     </Tabs>
   );
 }
