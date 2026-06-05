@@ -4,35 +4,23 @@ import { ScrollView, StyleSheet, Text, TouchableOpacity, View } from 'react-nati
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Avatar } from '@/components/avatar';
 import { Icon } from '@/components/icon';
-import { DATA, nameToId, type SessionStatus } from '@/constants/data';
 import { Colors, Radius, font } from '@/constants/theme';
+import { currentWeek, formatClockUTC } from '@/lib/datetime';
+import { useWeekSchedule } from '@/hooks/use-schedule';
 
-const s = DATA.schedule;
-// sessions per weekday index (Mon=0 … Sun=6)
-const byDay: Record<number, typeof s> = {
-  0: [s[0], s[4]],
-  1: [s[1]],
-  2: [],
-  3: s,
-  4: [s[3]],
-  5: [s[2]],
-  6: [],
-};
+const WEEK = currentWeek();
 
-function railColor(st: SessionStatus) {
+function railColor(st: 'done' | 'next' | 'soon') {
   return st === 'done' ? Colors.forest2 : st === 'next' ? Colors.lime : Colors.forest;
 }
 
 export default function CalendarScreen() {
   const { top, bottom } = useSafeAreaInsets();
   const router = useRouter();
-  const [day, setDay] = useState(DATA.todayIndex);
+  const [day, setDay] = useState(WEEK.todayIndex);
 
-  const sessions = byDay[day] ?? [];
-  const open = (name: string) => {
-    const id = nameToId[name];
-    if (id) router.push(`/clients/${id}`);
-  };
+  const { data } = useWeekSchedule();
+  const sessions = data?.byDay[day] ?? [];
 
   return (
     <View style={styles.root}>
@@ -42,15 +30,15 @@ export default function CalendarScreen() {
       >
         {/* Header */}
         <View style={{ marginBottom: 16 }}>
-          <Text style={styles.eyebrow}>JUNE 2026</Text>
+          <Text style={styles.eyebrow}>{data?.monthLabel ?? ''}</Text>
           <Text style={styles.title}>Schedule</Text>
         </View>
 
         {/* Week strip */}
         <View style={styles.weekStrip}>
-          {DATA.weekDays.map((d, i) => {
+          {WEEK.labels.map((d, i) => {
             const on = day === i;
-            const isToday = i === DATA.todayIndex;
+            const isToday = i === WEEK.todayIndex;
             return (
               <TouchableOpacity
                 key={i}
@@ -59,7 +47,7 @@ export default function CalendarScreen() {
                 style={[styles.weekCell, on ? styles.weekCellOn : styles.weekCellOff]}
               >
                 <Text style={[styles.weekDow, { color: on ? 'rgba(255,255,255,0.6)' : Colors.ink3 }]}>{d[0]}</Text>
-                <Text style={[styles.weekDate, { color: on ? '#fff' : Colors.ink }]}>{DATA.weekDates[i]}</Text>
+                <Text style={[styles.weekDate, { color: on ? '#fff' : Colors.ink }]}>{WEEK.dates[i]}</Text>
                 <View
                   style={[
                     styles.weekDot,
@@ -74,7 +62,7 @@ export default function CalendarScreen() {
         {/* Day heading */}
         <View style={styles.dayHead}>
           <Text style={styles.dayHeadText}>
-            {day === DATA.todayIndex ? 'Today' : DATA.weekDays[day]}, Jun {DATA.weekDates[day]}
+            {day === WEEK.todayIndex ? 'Today' : WEEK.labels[day]}, Jun {WEEK.dates[day]}
           </Text>
           <View style={styles.countBadge}>
             <View style={styles.countDot} />
@@ -91,23 +79,31 @@ export default function CalendarScreen() {
             <Text style={styles.emptyBody}>A clear day — tap + to open a slot.</Text>
           </View>
         ) : (
-          sessions.map((ss, i) => (
-            <TouchableOpacity key={i} style={styles.sessionRow} onPress={() => open(ss.client)} activeOpacity={0.85}>
-              <View style={styles.sessionTime}>
-                <Text style={styles.sessionTimeNum}>{ss.time}</Text>
-                <Text style={styles.sessionAmpm}>{ss.ampm}</Text>
-              </View>
-              <View style={[styles.sessionRail, { backgroundColor: railColor(ss.status) }]} />
-              <View style={styles.sessionCard}>
-                <Avatar init={ss.init} size={36} radius={10} variant="tint" />
-                <View style={{ flex: 1, minWidth: 0 }}>
-                  <Text style={styles.sessionClient}>{ss.client}</Text>
-                  <Text style={styles.sessionType}>{ss.type.toUpperCase()}</Text>
+          sessions.map((ss) => {
+            const { time, ampm } = formatClockUTC(ss.starts_at);
+            return (
+              <TouchableOpacity
+                key={ss.id}
+                style={styles.sessionRow}
+                onPress={() => ss.client?.slug && router.push(`/clients/${ss.client.slug}`)}
+                activeOpacity={0.85}
+              >
+                <View style={styles.sessionTime}>
+                  <Text style={styles.sessionTimeNum}>{time}</Text>
+                  <Text style={styles.sessionAmpm}>{ampm}</Text>
                 </View>
-                <Text style={styles.sessionDur}>50m</Text>
-              </View>
-            </TouchableOpacity>
-          ))
+                <View style={[styles.sessionRail, { backgroundColor: railColor(ss.status) }]} />
+                <View style={styles.sessionCard}>
+                  <Avatar init={ss.client?.initials ?? '?'} size={36} radius={10} variant="tint" />
+                  <View style={{ flex: 1, minWidth: 0 }}>
+                    <Text style={styles.sessionClient}>{ss.client?.name ?? 'Unknown'}</Text>
+                    <Text style={styles.sessionType}>{ss.type.toUpperCase()}</Text>
+                  </View>
+                  <Text style={styles.sessionDur}>50m</Text>
+                </View>
+              </TouchableOpacity>
+            );
+          })
         )}
       </ScrollView>
     </View>
