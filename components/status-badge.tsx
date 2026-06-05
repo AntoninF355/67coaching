@@ -1,5 +1,5 @@
 import { StyleSheet, Text, View } from 'react-native';
-import { DATA, type ClientStatus } from '@/constants/data';
+import { statusMeta, type ClientStatus } from '@/constants/status';
 import { Colors, font } from '@/constants/theme';
 
 const toneStyle = {
@@ -10,7 +10,7 @@ const toneStyle = {
 };
 
 export function StatusBadge({ status }: { status: ClientStatus }) {
-  const meta = DATA.statusMeta[status];
+  const meta = statusMeta[status];
   if (!meta) return null;
   const { bg, fg } = toneStyle[meta.tone];
   return (
