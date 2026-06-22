@@ -1,16 +1,26 @@
 import { useLocalSearchParams } from 'expo-router';
 import { useEffect, useState } from 'react';
-import { ActivityIndicator, ScrollView, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
+import {
+  ActivityIndicator,
+  ScrollView,
+  StyleSheet,
+  Text,
+  TextInput,
+  TouchableOpacity,
+  View,
+} from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { BarsChart } from '@/components/bars-chart';
+import { BottomSheet } from '@/components/bottom-sheet';
 import { ClientPicker } from '@/components/client-picker';
 import { Icon } from '@/components/icon';
 import { ProgressBar } from '@/components/progress-bar';
 import { Ring } from '@/components/ring';
 import { Colors, Radius, font } from '@/constants/theme';
-import { currentWeek } from '@/lib/datetime';
+import { addDays, currentWeek, toDateStr } from '@/lib/datetime';
 import { useClients } from '@/hooks/use-clients';
 import { useNutritionWeek } from '@/hooks/use-nutrition';
+import { useAddMeal, useAddMealItem, useCreateNutritionDay } from '@/hooks/use-nutrition-mutations';
 
 const WEEK = currentWeek();
 
@@ -41,6 +51,66 @@ export default function FuelScreen() {
 
   const n = data?.byDay[day];
   const kcalPct = n && n.kcalTarget ? Math.round((n.kcal / n.kcalTarget) * 100) : 0;
+
+  // Writes: start a day, add a meal, add a food item.
+  const createDay = useCreateNutritionDay(active?.id);
+  const addMeal = useAddMeal(active?.id);
+  const addItem = useAddMealItem(active?.id);
+
+  const [mealSheet, setMealSheet] = useState(false);
+  const [mealName, setMealName] = useState('');
+  const [mealTime, setMealTime] = useState('');
+  const [mealKcal, setMealKcal] = useState('');
+  const [mealErr, setMealErr] = useState<string | null>(null);
+
+  const [itemSheet, setItemSheet] = useState(false);
+  const [activeMeal, setActiveMeal] = useState<{ id: string; name: string; count: number } | null>(null);
+  const [itemFood, setItemFood] = useState('');
+  const [itemMacros, setItemMacros] = useState('');
+  const [itemErr, setItemErr] = useState<string | null>(null);
+
+  const startLogging = () => createDay.mutate(toDateStr(addDays(WEEK.monday, day)));
+
+  const submitMeal = () => {
+    setMealErr(null);
+    if (!n) return;
+    if (!mealName.trim()) {
+      setMealErr('Meal name is required.');
+      return;
+    }
+    addMeal.mutate(
+      { nutritionDayId: n.id, name: mealName, time: mealTime, kcal: Number(mealKcal) || 0, sort: n.meals.length },
+      {
+        onSuccess: () => {
+          setMealSheet(false);
+          setMealName('');
+          setMealTime('');
+          setMealKcal('');
+        },
+        onError: (e) => setMealErr(e instanceof Error ? e.message : 'Could not add meal.'),
+      },
+    );
+  };
+
+  const submitItem = () => {
+    setItemErr(null);
+    if (!activeMeal) return;
+    if (!itemFood.trim()) {
+      setItemErr('Food is required.');
+      return;
+    }
+    addItem.mutate(
+      { mealId: activeMeal.id, food: itemFood, macros: itemMacros, sort: activeMeal.count },
+      {
+        onSuccess: () => {
+          setItemSheet(false);
+          setItemFood('');
+          setItemMacros('');
+        },
+        onError: (e) => setItemErr(e instanceof Error ? e.message : 'Could not add item.'),
+      },
+    );
+  };
 
   if (clientsLoading) {
     return (
@@ -98,6 +168,21 @@ export default function FuelScreen() {
           <View style={styles.emptyCard}>
             <Text style={styles.emptyTitle}>No plan logged</Text>
             <Text style={styles.emptyBody}>Nothing tracked for {active.name} on this day.</Text>
+            <TouchableOpacity
+              style={[styles.createInline, createDay.isPending && { opacity: 0.6 }]}
+              onPress={startLogging}
+              disabled={createDay.isPending}
+              activeOpacity={0.85}
+            >
+              {createDay.isPending ? (
+                <ActivityIndicator color="#fff" />
+              ) : (
+                <>
+                  <Icon name="plus" size={18} color="#fff" strokeWidth={2.4} />
+                  <Text style={styles.createInlineText}>Start logging</Text>
+                </>
+              )}
+            </TouchableOpacity>
           </View>
         )}
 
@@ -174,24 +259,132 @@ export default function FuelScreen() {
                     </View>
                   </TouchableOpacity>
                   {isOpen && (
-                    <View style={{ paddingHorizontal: 15, paddingBottom: 6 }}>
-                      {meal.items.map((it, j) => (
-                        <View key={j} style={styles.mealItem}>
+                    <View style={{ paddingHorizontal: 15, paddingBottom: 12 }}>
+                      {meal.items.map((it) => (
+                        <View key={it.id} style={styles.mealItem}>
                           <View style={styles.mealItemDot} />
                           <Text style={styles.mealItemFood}>{it.f}</Text>
                           <Text style={styles.mealItemMacro}>{it.m}</Text>
                         </View>
                       ))}
+                      <TouchableOpacity
+                        style={styles.addItemBtn}
+                        activeOpacity={0.8}
+                        onPress={() => {
+                          setActiveMeal({ id: meal.id, name: meal.name, count: meal.items.length });
+                          setItemFood('');
+                          setItemMacros('');
+                          setItemErr(null);
+                          setItemSheet(true);
+                        }}
+                      >
+                        <Icon name="plus" size={15} color={Colors.forest} strokeWidth={2.6} />
+                        <Text style={styles.addItemText}>Add food</Text>
+                      </TouchableOpacity>
                     </View>
                   )}
                 </View>
               );
             })}
+
+            <TouchableOpacity
+              style={styles.addMealBtn}
+              activeOpacity={0.8}
+              onPress={() => {
+                setMealErr(null);
+                setMealSheet(true);
+              }}
+            >
+              <Icon name="plus" size={19} color={Colors.forest} strokeWidth={2.4} />
+              <Text style={styles.addMealText}>Add meal</Text>
+            </TouchableOpacity>
           </>
         )}
       </ScrollView>
 
       <ClientPicker open={picker} onClose={() => setPicker(false)} selectedSlug={active.slug} onSelect={setSlug} />
+
+      {/* Add meal */}
+      <BottomSheet open={mealSheet} onClose={() => setMealSheet(false)} title="Add meal">
+        <View style={styles.field}>
+          <Text style={styles.fieldLabel}>NAME</Text>
+          <TextInput
+            value={mealName}
+            onChangeText={setMealName}
+            placeholder="Breakfast"
+            placeholderTextColor={Colors.ink3}
+            style={styles.fieldInput}
+            autoFocus
+            autoCapitalize="words"
+          />
+        </View>
+        <View style={styles.fieldRow}>
+          <View style={{ flex: 1 }}>
+            <Text style={styles.fieldLabel}>TIME</Text>
+            <TextInput
+              value={mealTime}
+              onChangeText={setMealTime}
+              placeholder="8:00a"
+              placeholderTextColor={Colors.ink3}
+              style={styles.fieldInput}
+            />
+          </View>
+          <View style={{ flex: 1 }}>
+            <Text style={styles.fieldLabel}>KCAL</Text>
+            <TextInput
+              value={mealKcal}
+              onChangeText={setMealKcal}
+              placeholder="450"
+              placeholderTextColor={Colors.ink3}
+              style={styles.fieldInput}
+              keyboardType="number-pad"
+            />
+          </View>
+        </View>
+        {mealErr && <Text style={styles.fieldErr}>{mealErr}</Text>}
+        <TouchableOpacity
+          style={[styles.createBtn, addMeal.isPending && { opacity: 0.6 }]}
+          onPress={submitMeal}
+          disabled={addMeal.isPending}
+          activeOpacity={0.85}
+        >
+          {addMeal.isPending ? <ActivityIndicator color="#fff" /> : <Text style={styles.createBtnText}>Add meal</Text>}
+        </TouchableOpacity>
+      </BottomSheet>
+
+      {/* Add food item */}
+      <BottomSheet open={itemSheet} onClose={() => setItemSheet(false)} title={activeMeal ? `Add food · ${activeMeal.name}` : 'Add food'}>
+        <View style={styles.field}>
+          <Text style={styles.fieldLabel}>FOOD</Text>
+          <TextInput
+            value={itemFood}
+            onChangeText={setItemFood}
+            placeholder="Greek yogurt + berries"
+            placeholderTextColor={Colors.ink3}
+            style={styles.fieldInput}
+            autoFocus
+          />
+        </View>
+        <View style={styles.field}>
+          <Text style={styles.fieldLabel}>MACROS (OPTIONAL)</Text>
+          <TextInput
+            value={itemMacros}
+            onChangeText={setItemMacros}
+            placeholder="P 32 · C 28 · F 9"
+            placeholderTextColor={Colors.ink3}
+            style={styles.fieldInput}
+          />
+        </View>
+        {itemErr && <Text style={styles.fieldErr}>{itemErr}</Text>}
+        <TouchableOpacity
+          style={[styles.createBtn, addItem.isPending && { opacity: 0.6 }]}
+          onPress={submitItem}
+          disabled={addItem.isPending}
+          activeOpacity={0.85}
+        >
+          {addItem.isPending ? <ActivityIndicator color="#fff" /> : <Text style={styles.createBtnText}>Add food</Text>}
+        </TouchableOpacity>
+      </BottomSheet>
     </View>
   );
 }
@@ -276,4 +469,65 @@ const styles = StyleSheet.create({
   },
   emptyTitle: { fontFamily: font(800), fontSize: 16, color: Colors.ink, marginBottom: 4 },
   emptyBody: { fontFamily: font(600), fontSize: 13.5, color: Colors.ink2, textAlign: 'center' },
+
+  createInline: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    backgroundColor: Colors.forest,
+    borderRadius: Radius.md,
+    paddingHorizontal: 18,
+    paddingVertical: 12,
+    marginTop: 16,
+  },
+  createInlineText: { fontFamily: font(800), fontSize: 14, color: '#fff' },
+
+  addItemBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    paddingVertical: 10,
+    borderTopWidth: 1,
+    borderTopColor: Colors.line,
+  },
+  addItemText: { fontFamily: font(800), fontSize: 13, color: Colors.forest },
+
+  addMealBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 8,
+    borderWidth: 1.5,
+    borderColor: Colors.forest3,
+    borderStyle: 'dashed',
+    backgroundColor: Colors.foresttint,
+    borderRadius: Radius.lg,
+    paddingVertical: 14,
+    marginTop: 2,
+  },
+  addMealText: { fontFamily: font(800), fontSize: 14, color: Colors.forest },
+
+  field: { marginBottom: 14 },
+  fieldRow: { flexDirection: 'row', gap: 12 },
+  fieldLabel: { fontFamily: font(800), fontSize: 10.5, letterSpacing: 1, color: Colors.ink3, marginBottom: 7 },
+  fieldInput: {
+    fontFamily: font(600),
+    fontSize: 15.5,
+    color: Colors.ink,
+    backgroundColor: Colors.bg,
+    borderWidth: 1,
+    borderColor: Colors.line,
+    borderRadius: Radius.md,
+    paddingHorizontal: 14,
+    paddingVertical: 12,
+  },
+  fieldErr: { fontFamily: font(600), fontSize: 13, color: Colors.bad.text, marginBottom: 10 },
+  createBtn: {
+    backgroundColor: Colors.forest,
+    borderRadius: Radius.md,
+    paddingVertical: 14,
+    alignItems: 'center',
+    marginTop: 4,
+  },
+  createBtnText: { fontFamily: font(800), fontSize: 15, color: '#fff' },
 });

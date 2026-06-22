@@ -8,6 +8,48 @@ async function coachId(): Promise<string> {
   return data.user.id;
 }
 
+const WEEKDAYS = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
+
+/** Create a program (plus its 7 weekday slots) for a client with none. */
+export function useCreateProgram(clientId?: string) {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: async (vars: { name: string; split: string }) => {
+      const coach = await coachId();
+      const { data: prog, error } = await supabase
+        .from('programs')
+        .insert({
+          coach_id: coach,
+          client_id: clientId!,
+          name: vars.name.trim(),
+          split: vars.split.trim() || null,
+        })
+        .select('id')
+        .single();
+      if (error) throw error;
+
+      const { error: daysErr } = await supabase.from('program_days').insert(
+        WEEKDAYS.map((weekday, sort) => ({
+          coach_id: coach,
+          program_id: prog.id,
+          weekday,
+          focus: 'Session',
+          is_rest: false,
+          sort,
+        })),
+      );
+      if (daysErr) throw daysErr;
+
+      // Reflect the program name on the roster card.
+      await supabase.from('clients').update({ program_label: vars.name.trim() }).eq('id', clientId!);
+    },
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: ['program', clientId] });
+      qc.invalidateQueries({ queryKey: ['clients'] });
+    },
+  });
+}
+
 /** Append an exercise to a program day, then refresh the program. */
 export function useAddExercise(clientId?: string) {
   const qc = useQueryClient();

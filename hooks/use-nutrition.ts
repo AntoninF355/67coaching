@@ -4,9 +4,10 @@ import { addDays, startOfWeek, toDateStr, weekdayIndexOfDate } from '@/lib/datet
 import { supabase } from '@/lib/supabase';
 
 export type Macro = { key: string; val: number; target: number; unit: string };
-export type MealItem = { f: string; m: string };
-export type Meal = { name: string; time: string; kcal: number; items: MealItem[] };
+export type MealItem = { id: string; f: string; m: string };
+export type Meal = { id: string; name: string; time: string; kcal: number; items: MealItem[] };
 export type NutritionDay = {
+  id: string;
   kcal: number;
   kcalTarget: number;
   adherence: number;
@@ -33,7 +34,7 @@ export function useNutritionWeek(clientId?: string) {
       const { data, error } = await supabase
         .from('nutrition_days')
         .select(
-          'logged_on, kcal, kcal_target, adherence, nutrition_macros(name, value, target, unit, sort), meals(name, time_label, kcal, sort, meal_items(food, macros, sort))',
+          'id, logged_on, kcal, kcal_target, adherence, nutrition_macros(name, value, target, unit, sort), meals(id, name, time_label, kcal, sort, meal_items(id, food, macros, sort))',
         )
         .eq('client_id', clientId!)
         .gte('logged_on', toDateStr(monday))
@@ -48,6 +49,7 @@ export function useNutritionWeek(clientId?: string) {
         const idx = weekdayIndexOfDate(row.logged_on);
         weekAdherence[idx] = num(row.adherence);
         byDay[idx] = {
+          id: row.id,
           kcal: num(row.kcal),
           kcalTarget: row.kcal_target ?? 0,
           adherence: num(row.adherence),
@@ -57,12 +59,13 @@ export function useNutritionWeek(clientId?: string) {
           meals: [...(row.meals ?? [])]
             .sort((a, b) => a.sort - b.sort)
             .map((meal) => ({
+              id: meal.id,
               name: meal.name,
               time: meal.time_label ?? '',
               kcal: num(meal.kcal),
               items: [...(meal.meal_items ?? [])]
                 .sort((a, b) => a.sort - b.sort)
-                .map((it) => ({ f: it.food, m: it.macros ?? '' })),
+                .map((it) => ({ id: it.id, f: it.food, m: it.macros ?? '' })),
             })),
         };
       }

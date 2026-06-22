@@ -17,7 +17,7 @@ import { Colors, Radius, font } from '@/constants/theme';
 import { currentWeek } from '@/lib/datetime';
 import { useClients } from '@/hooks/use-clients';
 import { useExerciseLibrary, useProgram } from '@/hooks/use-program';
-import { useAddExercise, useRemoveExercise } from '@/hooks/use-program-mutations';
+import { useAddExercise, useCreateProgram, useRemoveExercise } from '@/hooks/use-program-mutations';
 
 const WEEK = currentWeek();
 
@@ -45,6 +45,32 @@ export default function PlansScreen() {
 
   const addMut = useAddExercise(active?.id);
   const removeMut = useRemoveExercise(active?.id);
+  const createProg = useCreateProgram(active?.id);
+
+  // New-program form state.
+  const [progSheet, setProgSheet] = useState(false);
+  const [progName, setProgName] = useState('');
+  const [progSplit, setProgSplit] = useState('');
+  const [progErr, setProgErr] = useState<string | null>(null);
+
+  const submitProgram = () => {
+    setProgErr(null);
+    if (!progName.trim()) {
+      setProgErr('Program name is required.');
+      return;
+    }
+    createProg.mutate(
+      { name: progName, split: progSplit },
+      {
+        onSuccess: () => {
+          setProgSheet(false);
+          setProgName('');
+          setProgSplit('');
+        },
+        onError: (e) => setProgErr(e instanceof Error ? e.message : 'Could not create program.'),
+      },
+    );
+  };
 
   const day = program?.days[sel];
   const totalSets = day ? day.exercises.reduce((a, e) => a + Number(e.sets), 0) : 0;
@@ -135,6 +161,10 @@ export default function PlansScreen() {
               </View>
               <Text style={styles.restTitle}>No program yet</Text>
               <Text style={styles.restBody}>{active.name} doesn&apos;t have a training plan set up.</Text>
+              <TouchableOpacity style={styles.createInline} onPress={() => setProgSheet(true)} activeOpacity={0.85}>
+                <Icon name="plus" size={18} color="#fff" strokeWidth={2.4} />
+                <Text style={styles.createInlineText}>Create program</Text>
+              </TouchableOpacity>
             </View>
           ) : day ? (
             <>
@@ -232,6 +262,44 @@ export default function PlansScreen() {
           ))}
           {lib.length === 0 && <Text style={styles.empty}>No matches.</Text>}
         </ScrollView>
+      </BottomSheet>
+
+      <BottomSheet open={progSheet} onClose={() => setProgSheet(false)} title={`New program · ${active.name}`}>
+        <View style={styles.field}>
+          <Text style={styles.fieldLabel}>PROGRAM NAME</Text>
+          <TextInput
+            value={progName}
+            onChangeText={setProgName}
+            placeholder="Hypertrophy Base"
+            placeholderTextColor={Colors.ink3}
+            style={styles.fieldInput}
+            autoFocus
+            autoCapitalize="words"
+          />
+        </View>
+        <View style={styles.field}>
+          <Text style={styles.fieldLabel}>SPLIT (OPTIONAL)</Text>
+          <TextInput
+            value={progSplit}
+            onChangeText={setProgSplit}
+            placeholder="Upper / Lower"
+            placeholderTextColor={Colors.ink3}
+            style={styles.fieldInput}
+          />
+        </View>
+        {progErr && <Text style={styles.fieldErr}>{progErr}</Text>}
+        <TouchableOpacity
+          style={[styles.createBtn, createProg.isPending && { opacity: 0.6 }]}
+          onPress={submitProgram}
+          disabled={createProg.isPending}
+          activeOpacity={0.85}
+        >
+          {createProg.isPending ? (
+            <ActivityIndicator color="#fff" />
+          ) : (
+            <Text style={styles.createBtnText}>Create program</Text>
+          )}
+        </TouchableOpacity>
       </BottomSheet>
     </View>
   );
@@ -381,4 +449,39 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   empty: { textAlign: 'center', paddingVertical: 24, fontFamily: font(700), color: Colors.ink3 },
+
+  createInline: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    backgroundColor: Colors.forest,
+    borderRadius: Radius.md,
+    paddingHorizontal: 18,
+    paddingVertical: 12,
+    marginTop: 16,
+  },
+  createInlineText: { fontFamily: font(800), fontSize: 14, color: '#fff' },
+
+  field: { marginBottom: 14 },
+  fieldLabel: { fontFamily: font(800), fontSize: 10.5, letterSpacing: 1, color: Colors.ink3, marginBottom: 7 },
+  fieldInput: {
+    fontFamily: font(600),
+    fontSize: 15.5,
+    color: Colors.ink,
+    backgroundColor: Colors.bg,
+    borderWidth: 1,
+    borderColor: Colors.line,
+    borderRadius: Radius.md,
+    paddingHorizontal: 14,
+    paddingVertical: 12,
+  },
+  fieldErr: { fontFamily: font(600), fontSize: 13, color: Colors.bad.text, marginBottom: 10 },
+  createBtn: {
+    backgroundColor: Colors.forest,
+    borderRadius: Radius.md,
+    paddingVertical: 14,
+    alignItems: 'center',
+    marginTop: 4,
+  },
+  createBtnText: { fontFamily: font(800), fontSize: 15, color: '#fff' },
 });
