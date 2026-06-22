@@ -85,7 +85,7 @@ export default function CalendarScreen() {
               <TouchableOpacity
                 key={ss.id}
                 style={styles.sessionRow}
-                onPress={() => ss.client?.slug && router.push(`/clients/${ss.client.slug}`)}
+                onPress={() => ss.client?.slug && router.push(`/client/${ss.client.slug}`)}
                 activeOpacity={0.85}
               >
                 <View style={styles.sessionTime}>

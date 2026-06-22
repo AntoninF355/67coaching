@@ -140,7 +140,7 @@ export default function ClientsScreen() {
           <TouchableOpacity
             key={c.id}
             activeOpacity={0.85}
-            onPress={() => router.push(`/clients/${c.slug}`)}
+            onPress={() => router.push(`/client/${c.slug}`)}
             style={styles.card}
           >
             <Avatar init={c.initials} size={44} radius={13} variant="tint" />

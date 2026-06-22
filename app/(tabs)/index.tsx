@@ -74,7 +74,7 @@ export default function TodayScreen() {
     sessions.isFetching || clients.isFetching || attention.isFetching || week.isFetching;
 
   const openClient = (slug?: string | null) => {
-    if (slug) router.push(`/clients/${slug}`);
+    if (slug) router.push(`/client/${slug}`);
   };
 
   const firstName = profile.data?.name?.split(' ')[0] ?? 'coach';

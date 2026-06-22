@@ -20,6 +20,10 @@ export default function ClientDetailScreen() {
   const { data: client, isLoading } = useClient(slug);
   const { data: series } = useClientSeries(client?.id);
 
+  // Return to whatever opened this screen (dashboard or roster); fall back to
+  // the roster when there is no history (e.g. a cold deep link).
+  const goBack = () => (router.canGoBack() ? router.back() : router.replace('/clients'));
+
   if (isLoading) {
     return (
       <View style={[styles.root, styles.center]}>
@@ -31,7 +35,7 @@ export default function ClientDetailScreen() {
     return (
       <View style={[styles.root, styles.center]}>
         <Text style={styles.missing}>Client not found.</Text>
-        <TouchableOpacity onPress={() => router.back()} activeOpacity={0.8}>
+        <TouchableOpacity onPress={goBack} activeOpacity={0.8}>
           <Text style={styles.missingLink}>Go back</Text>
         </TouchableOpacity>
       </View>
@@ -54,7 +58,7 @@ export default function ClientDetailScreen() {
         {/* Hero */}
         <View style={[styles.hero, { paddingTop: top + 6 }]}>
           <View style={styles.heroTop}>
-            <TouchableOpacity style={styles.glassBtn} onPress={() => router.back()} activeOpacity={0.8}>
+            <TouchableOpacity style={styles.glassBtn} onPress={goBack} activeOpacity={0.8}>
               <Icon name="back" size={20} color="#fff" strokeWidth={2.2} />
             </TouchableOpacity>
             <View style={{ flexDirection: 'row', gap: 8 }}>
