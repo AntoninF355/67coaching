@@ -16,7 +16,6 @@ import { Avatar } from '@/components/avatar';
 import { BarsChart } from '@/components/bars-chart';
 import { Icon } from '@/components/icon';
 import { Colors, Radius, font } from '@/constants/theme';
-import { useAuth } from '@/lib/auth';
 import { useAttention } from '@/hooks/use-attention';
 import { useClients } from '@/hooks/use-clients';
 import { useProfile } from '@/hooks/use-profile';
@@ -58,7 +57,6 @@ export default function TodayScreen() {
   const { top, bottom } = useSafeAreaInsets();
   const router = useRouter();
   const queryClient = useQueryClient();
-  const { signOut } = useAuth();
 
   const profile = useProfile();
   const clients = useClients();
@@ -107,8 +105,8 @@ export default function TodayScreen() {
               <Text style={styles.eyebrow}>{todayEyebrow}</Text>
               <Text style={styles.htitle}>Let&apos;s go, {firstName}.</Text>
             </View>
-            {/* Long-press to sign out (temporary, until a profile screen exists). */}
-            <TouchableOpacity onLongPress={signOut} activeOpacity={0.8} delayLongPress={500}>
+            {/* Tap the avatar to open Profile (edit name / initials, sign out). */}
+            <TouchableOpacity onPress={() => router.push('/profile')} activeOpacity={0.8}>
               <Avatar init={initials} size={44} radius={13} variant="lime" />
             </TouchableOpacity>
           </View>
