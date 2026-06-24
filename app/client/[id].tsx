@@ -1,24 +1,53 @@
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { type ReactNode, useState } from 'react';
-import { ScrollView, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
+import { ActivityIndicator, ScrollView, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Avatar } from '@/components/avatar';
 import { BarsChart } from '@/components/bars-chart';
 import { BottomSheet } from '@/components/bottom-sheet';
 import { Icon } from '@/components/icon';
 import { TrendChart } from '@/components/trend-chart';
-import { DATA } from '@/constants/data';
 import { Colors, Radius, font } from '@/constants/theme';
+import { useClient, useClientSeries } from '@/hooks/use-client';
 
 export default function ClientDetailScreen() {
-  const { id } = useLocalSearchParams<{ id: string }>();
+  // The route param is the client's slug (e.g. "maya").
+  const { id: slug } = useLocalSearchParams<{ id: string }>();
   const { top, bottom } = useSafeAreaInsets();
   const router = useRouter();
   const [sheet, setSheet] = useState(false);
 
-  const r = DATA.clients.find((x) => x.id === id) ?? DATA.clients[0];
-  const c = { ...DATA.client, name: r.name, init: r.init, program: r.program, adherence: r.adherence };
-  const firstName = r.name.split(' ')[0];
+  const { data: client, isLoading } = useClient(slug);
+  const { data: series } = useClientSeries(client?.id);
+
+  // Return to whatever opened this screen (dashboard or roster); fall back to
+  // the roster when there is no history (e.g. a cold deep link).
+  const goBack = () => (router.canGoBack() ? router.back() : router.replace('/clients'));
+
+  if (isLoading) {
+    return (
+      <View style={[styles.root, styles.center]}>
+        <ActivityIndicator color={Colors.forest} />
+      </View>
+    );
+  }
+  if (!client) {
+    return (
+      <View style={[styles.root, styles.center]}>
+        <Text style={styles.missing}>Client not found.</Text>
+        <TouchableOpacity onPress={goBack} activeOpacity={0.8}>
+          <Text style={styles.missingLink}>Go back</Text>
+        </TouchableOpacity>
+      </View>
+    );
+  }
+
+  const firstName = client.name.split(' ')[0];
+  const metrics = [
+    { label: 'Workouts', value: String(client.workouts_done ?? 0), unit: `/ ${client.workouts_total ?? 0}` },
+    { label: 'Avg session', value: String(client.avg_session_min ?? 0), unit: 'min' },
+    { label: 'Streak', value: String(client.streak_days ?? 0), unit: 'days' },
+  ];
 
   return (
     <View style={styles.root}>
@@ -29,36 +58,39 @@ export default function ClientDetailScreen() {
         {/* Hero */}
         <View style={[styles.hero, { paddingTop: top + 6 }]}>
           <View style={styles.heroTop}>
-            <TouchableOpacity style={styles.glassBtn} onPress={() => router.back()} activeOpacity={0.8}>
+            <TouchableOpacity style={styles.glassBtn} onPress={goBack} activeOpacity={0.8}>
               <Icon name="back" size={20} color="#fff" strokeWidth={2.2} />
             </TouchableOpacity>
             <View style={{ flexDirection: 'row', gap: 8 }}>
               <TouchableOpacity style={styles.glassBtn} onPress={() => setSheet(true)} activeOpacity={0.8}>
                 <Icon name="chat" size={19} color="#fff" strokeWidth={1.9} />
               </TouchableOpacity>
-              <TouchableOpacity style={styles.glassBtn} onPress={() => router.push('/plans')} activeOpacity={0.8}>
+              <TouchableOpacity style={styles.glassBtn} onPress={() => router.push(`/plans?client=${client.slug}`)} activeOpacity={0.8}>
                 <Icon name="edit" size={19} color="#fff" strokeWidth={1.9} />
               </TouchableOpacity>
             </View>
           </View>
 
           <View style={styles.heroId}>
-            <Avatar init={c.init} size={52} radius={15} variant="lime" />
+            <Avatar init={client.initials} size={52} radius={15} variant="lime" />
             <View style={{ minWidth: 0, flex: 1 }}>
-              <Text style={styles.heroName}>{c.name}</Text>
-              <Text style={styles.heroSub}>{c.program.toUpperCase()} — {c.phase.toUpperCase()}</Text>
+              <Text style={styles.heroName}>{client.name}</Text>
+              <Text style={styles.heroSub}>
+                {(client.program_label ?? '').toUpperCase()}
+                {client.phase ? ` — ${client.phase.toUpperCase()}` : ''}
+              </Text>
             </View>
           </View>
 
           <View style={styles.heroStats}>
             <View>
               <Text style={styles.bigPct}>
-                {c.adherence}<Text style={styles.bigPctUnit}>%</Text>
+                {client.adherence}<Text style={styles.bigPctUnit}>%</Text>
               </Text>
               <Text style={styles.bigPctLabel}>PROGRAM ADHERENCE</Text>
             </View>
             <View style={styles.metricGroup}>
-              {c.metrics.map((m, i) => (
+              {metrics.map((m, i) => (
                 <View key={i} style={{ alignItems: 'flex-end' }}>
                   <Text style={styles.metricVal}>
                     {m.value}<Text style={styles.metricUnit}> {m.unit}</Text>
@@ -73,11 +105,11 @@ export default function ClientDetailScreen() {
         {/* Body */}
         <View style={styles.pad}>
           <View style={styles.actions}>
-            <TouchableOpacity style={styles.actionPrimary} onPress={() => router.push('/plans')} activeOpacity={0.85}>
+            <TouchableOpacity style={styles.actionPrimary} onPress={() => router.push(`/plans?client=${client.slug}`)} activeOpacity={0.85}>
               <Icon name="dumbbell" size={19} color={Colors.lime} strokeWidth={2} />
               <Text style={styles.actionPrimaryText}>View program</Text>
             </TouchableOpacity>
-            <TouchableOpacity style={styles.actionSecondary} onPress={() => router.push('/fuel')} activeOpacity={0.85}>
+            <TouchableOpacity style={styles.actionSecondary} onPress={() => router.push(`/fuel?client=${client.slug}`)} activeOpacity={0.85}>
               <Icon name="nutrition" size={19} color={Colors.forest} strokeWidth={2} />
               <Text style={styles.actionSecondaryText}>Nutrition</Text>
             </TouchableOpacity>
@@ -85,35 +117,51 @@ export default function ClientDetailScreen() {
 
           <Panel
             title="Bodyweight"
-            right={<Text style={styles.panelStat}>{c.weightDelta}</Text>}
+            right={series?.weightDelta ? <Text style={styles.panelStat}>{series.weightDelta}</Text> : null}
           >
-            <TrendChart values={c.weight} height={74} stroke={Colors.forest} fill={Colors.forest} fillOpacity={0.1} strokeWidth={3} />
-            <View style={styles.trendFooter}>
-              <Text style={styles.trendFootText}>{c.weightStart} KG START</Text>
-              <Text style={styles.trendFootText}>{c.weightNow} KG NOW</Text>
-            </View>
+            {series && series.weight.length > 0 ? (
+              <>
+                <TrendChart values={series.weight} height={74} stroke={Colors.forest} fill={Colors.forest} fillOpacity={0.1} strokeWidth={3} />
+                <View style={styles.trendFooter}>
+                  <Text style={styles.trendFootText}>{series.weightStart} KG START</Text>
+                  <Text style={styles.trendFootText}>{series.weightNow} KG NOW</Text>
+                </View>
+              </>
+            ) : (
+              <Text style={styles.panelEmpty}>No bodyweight logged yet.</Text>
+            )}
           </Panel>
 
           <Panel
             title="Weekly volume"
             right={<Text style={styles.trendFootText}>SETS / WK</Text>}
           >
-            <BarsChart values={c.volume} height={66} color="#dfe6e0" activeColor={Colors.forest} />
+            {series && series.volume.length > 0 ? (
+              <BarsChart values={series.volume} height={66} color="#dfe6e0" activeColor={Colors.forest} />
+            ) : (
+              <Text style={styles.panelEmpty}>No volume logged yet.</Text>
+            )}
           </Panel>
 
           <Panel
             title="Recent PRs"
             right={<Icon name="trophy" size={18} color={Colors.ink3} strokeWidth={1.8} />}
           >
-            {c.prs.map((p, i) => (
-              <View key={i} style={[styles.prRow, i > 0 && styles.prRowDivider]}>
-                <Text style={styles.prLift}>{p.lift}</Text>
-                <Text style={styles.prVal}>{p.val}</Text>
-                <View style={styles.prDelta}>
-                  <Text style={styles.prDeltaText}>+{p.delta}</Text>
+            {series && series.prs.length > 0 ? (
+              series.prs.map((p, i) => (
+                <View key={i} style={[styles.prRow, i > 0 && styles.prRowDivider]}>
+                  <Text style={styles.prLift}>{p.lift}</Text>
+                  <Text style={styles.prVal}>{p.value}</Text>
+                  {p.delta && (
+                    <View style={styles.prDelta}>
+                      <Text style={styles.prDeltaText}>+{p.delta}</Text>
+                    </View>
+                  )}
                 </View>
-              </View>
-            ))}
+              ))
+            ) : (
+              <Text style={styles.panelEmpty}>No PRs yet.</Text>
+            )}
           </Panel>
         </View>
       </ScrollView>
@@ -147,6 +195,9 @@ function Panel({ title, right, children }: { title: string; right?: ReactNode; c
 
 const styles = StyleSheet.create({
   root: { flex: 1, backgroundColor: Colors.bg },
+  center: { alignItems: 'center', justifyContent: 'center', gap: 10 },
+  missing: { fontFamily: font(800), fontSize: 16, color: Colors.ink },
+  missingLink: { fontFamily: font(800), fontSize: 14, color: Colors.forest },
 
   // Hero
   hero: {
@@ -283,6 +334,7 @@ const styles = StyleSheet.create({
     letterSpacing: -0.36,
     color: Colors.forest,
   },
+  panelEmpty: { fontFamily: font(600), fontSize: 13, color: Colors.ink3, paddingVertical: 6 },
   trendFooter: { flexDirection: 'row', justifyContent: 'space-between', marginTop: 8 },
   trendFootText: {
     fontFamily: font(800),
